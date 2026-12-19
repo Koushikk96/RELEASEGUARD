@@ -1,0 +1,20 @@
+{
+  "name": "releaseguard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RELEASEGUARD — Intelligent Deployment Risk & Reliability Platform",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:server:memory": "npm --prefix server run dev:memory",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "test:server": "npm --prefix server test",
+    "test:client": "npm --prefix client test",
+    "test": "npm --prefix server test && npm --prefix client test",
+    "seed": "npm --prefix server run seed"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
