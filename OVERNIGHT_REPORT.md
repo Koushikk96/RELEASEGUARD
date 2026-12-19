@@ -279,5 +279,5 @@ Executed against the live stack started via `npm run dev:server:memory` (MongoDB
 
 ### Remaining Notes
 - `server/.env` remains strictly local and Git-ignored (`.gitignore:10:server/.env`).
-- Screenshots under `docs/screenshots/` are optional and not yet added.
+- **Screenshots captured:** 11 genuine `1440×900` desktop screenshots from the live Atlas-backed application are saved in `docs/screenshots/` (`01-login.png` through `10-admin-users.png`, including `05b-risk-assessment.png`) and embedded in `README.md`.
 - Recharts `2.15.x` emits a benign npm deprecation notice recommending v3 (retained for React 18 compatibility).

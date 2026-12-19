@@ -2,7 +2,11 @@
 
 **Deploy with Confidence. Detect Risks Before Production.**
 
-RELEASEGUARD is a full-stack enterprise SaaS platform for evaluating deployment readiness, detecting release risks deterministically before production, comparing environment configurations safely without exposing secrets, tracking incidents, rehearsing rollback simulations, and maintaining an immutable audit trail.
+RELEASEGUARD is a full-stack enterprise SaaS platform built for engineering teams to evaluate deployment readiness, detect release risks deterministically before production, compare environment configurations safely without exposing secrets, track incidents, rehearse rollback simulations, and maintain an immutable audit trail.
+
+### Problem Statement
+
+Engineering teams frequently ship production regressions caused by preventable release issues: failing test suites, missing required environment variables, configuration drift between Staging and Production, unresolved critical incidents, and unverified rollback plans. RELEASEGUARD consolidates those signals into a single transparent, database-backed control plane with explainable 0–100 risk scoring — replacing ad-hoc spreadsheets and opaque guesses before releases reach Production.
 
 ---
 
@@ -89,6 +93,8 @@ RELEASEGUARD/
 │   │   └── devMemory.js        # Dev-only server with ephemeral mongodb-memory-server
 │   ├── index.js                # Production/standard server entrypoint
 │   └── vitest.config.js
+├── docs/
+│   └── screenshots/            # 11 genuine 1440×900 desktop screenshots from live Atlas app
 ├── .env.example                # Documented environment variable reference
 ├── .gitignore
 ├── API_DOCUMENTATION.md        # Complete REST API reference
@@ -188,28 +194,81 @@ npm run build
 ## Automated Testing
 
 ```bash
-# Run backend unit & Supertest integration tests (uses mongodb-memory-server)
+# Run backend unit & Supertest integration tests (isolated mongodb-memory-server)
 npm run test:server
 
-# Run frontend Vitest + React Testing Library tests
+# Run frontend Vitest + React Testing Library tests (jsdom)
 npm run test:client
 
-# Run all tests
+# Run all automated tests
 npm test
 ```
+
+Automated Vitest suites run against `mongodb-memory-server` / `jsdom` for deterministic isolation. Live **MongoDB Atlas (`releaseguard`)** connectivity, seed idempotency, unique indexes, RBAC, secret masking, and restart persistence are verified separately against the configured `MONGODB_URI` (see [OVERNIGHT_REPORT.md](./OVERNIGHT_REPORT.md)).
 
 See [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) for full endpoint specifications and [DEVELOPMENT_LOG.md](./DEVELOPMENT_LOG.md) for implementation details and verified test output.
 
 ---
 
+## Security Measures
+
+- **Password & Session Security:** `bcryptjs` password hashing (configurable rounds; default 12 in production), JWTs issued via HTTP-only cookies (`SameSite=lax`, `Secure` in production) with `Bearer` header support for API clients, and `tokenVersion` revocation on password rotation, role changes, or account deactivation.
+- **Role-Based Access Control (RBAC) & Tenant Isolation:** Backend routes enforce `authenticate`, `requireRoles(...)`, and resource-level `assertProjectAccess(...)` checks (`Admin`, `Developer`, `Viewer`). Self-registration cannot escalate to `Admin` after initial setup, and the sole remaining active `Admin` cannot be demoted or deactivated (`409 LAST_ADMIN_PROTECTED`).
+- **Zero-Exposure Secret Handling:** Environment keys marked secret are converted server-side to irreversible **HMAC-SHA256** fingerprints and compared with `crypto.timingSafeEqual`. Plaintext secrets and fingerprints are never persisted, logged, or returned in API responses.
+- **Hardening & Input Validation:** Zod request validation, Helmet security headers (`nosniff`, `SAMEORIGIN`), strict CORS origin allowlisting (`403 CORS_DENIED` in production), rate limiting on authentication endpoints, NoSQL operator key stripping (`$`/`.`), MongoDB ObjectId validation, recursive secret redaction in audit logs and structured server logs, and production fail-fast startup when `JWT_SECRET`, `SECRET_HASH_KEY`, or `MONGODB_URI` is missing.
+
+---
+
+## Demo Account Readiness
+
+The seeded Atlas `releaseguard` database contains one account per role (`admin@releaseguard.local`, `developer@releaseguard.local`, `viewer@releaseguard.local`). For security, `npm run seed` generates random one-time passwords when `SEED_*_PASSWORD` variables are unset and never stores credentials in Git or docs.
+
+To create known local demo credentials safely:
+1. Set your chosen passwords locally in `server/.env`:
+   ```env
+   SEED_ADMIN_PASSWORD=<your-local-admin-password>
+   SEED_DEV_PASSWORD=<your-local-dev-password>
+   SEED_VIEWER_PASSWORD=<your-local-viewer-password>
+   ```
+2. Run `npm --prefix server run seed -- --reset` to reset the demo dataset with those passwords.
+3. Alternatively, register a fresh account directly on `/register` (note: the first user on an empty database becomes `Admin`; subsequent self-registrations can select `Developer` or `Viewer`).
+
+> **Rollback Disclaimer:** Rollback features are explicitly labelled **Simulation Only** (`isSimulation: true`). RELEASEGUARD never connects to or mutates live cloud infrastructure, servers, containers, or DNS routes.
+
+---
+
 ## Screenshots
 
-Visual screenshots can be added under `docs/screenshots/` after launching the app locally:
-- *Overview Dashboard* — Executive KPI cards and Recharts analytics
-- *Deployment Detail & Pipeline* — Lifecycle stepper, live risk meter, and build logs
-- *Risk Assessment* — Deterministic factor breakdown and What-If calculator
-- *Environment Comparison* — Secret-safe Development / Staging / Production matrix
-- *Rollback Simulation* — Dry-run baseline preview and persisted simulation history
+All screenshots below were captured at `1440×900` directly from the live running RELEASEGUARD application connected to **MongoDB Atlas (`releaseguard`)**.
+
+### Sign-In & Overview Dashboard
+| Login Page | Overview Dashboard (Live KPIs & Charts) |
+| --- | --- |
+| ![Login Page](./docs/screenshots/01-login.png) | ![Overview Dashboard](./docs/screenshots/02-dashboard.png) |
+
+### Projects & Details
+| Projects Directory | Project Details & Team Access |
+| --- | --- |
+| ![Projects Page](./docs/screenshots/03-projects.png) | ![Project Details](./docs/screenshots/04-project-details.png) |
+
+### Deployment Lifecycle & Explainable Risk Engine
+| Deployment Detail, Pipeline & Risk Breakdown | Dedicated Risk Assessment & What-If Calculator |
+| --- | --- |
+| ![Deployment Details and Risk](./docs/screenshots/05-deployment-risk.png) | ![Risk Assessment Page](./docs/screenshots/05b-risk-assessment.png) |
+
+### Secret-Safe Environments & Incident Management
+| Environment Comparison (Masked Secrets) | Incident Management |
+| --- | --- |
+| ![Environment Comparison](./docs/screenshots/06-environments.png) | ![Incident Management](./docs/screenshots/07-incidents.png) |
+
+### Rollback Simulation, Audit Logs & Admin Access
+| Rollback Simulation (Simulation Only) | Immutable Audit Logs |
+| --- | --- |
+| ![Rollback Simulation](./docs/screenshots/08-rollbacks.png) | ![Audit Logs](./docs/screenshots/09-audit-logs.png) |
+
+| Admin User & Role Management |
+| --- |
+| ![Admin User Management](./docs/screenshots/10-admin-users.png) |
 
 ---
 
