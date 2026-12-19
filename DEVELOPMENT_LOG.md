@@ -8,7 +8,7 @@ This log records the actual implementation phases, key engineering decisions, AI
 
 - Requested workspace: `D:\Projects\RELEASEGUARD` (existed on disk and was initially empty).
 - Toolchain verified on host: `node v24.19.0`, `npm 11.17.0`, `git 2.55.0.windows.5`, GitHub CLI `gh` installed.
-- Database tools: `mongod` and `mongosh` were **not** installed locally, and no external MongoDB Atlas credentials were provided.
+- Database tools: `mongod` and `mongosh` were **not** installed locally, and initially no external MongoDB Atlas credentials were provided (live Atlas `releaseguard` was later configured and verified on 2026-12-19; see Verified Test & Build Results below).
   - Mitigation: Built standard Mongoose + `MONGODB_URI` connectivity for production/Atlas (`server/index.js`), plus `mongodb-memory-server` for automated tests and an explicit non-production dev launcher (`server/src/devMemory.js`). Production mode (`NODE_ENV=production`) refuses to start without a real `MONGODB_URI`, `JWT_SECRET`, and `SECRET_HASH_KEY`.
 
 ---
@@ -37,19 +37,19 @@ This log records the actual implementation phases, key engineering decisions, AI
    - **Visual/interactive verification:** Booted temporary local stack (`devMemory.js` on `:5000` + Vite on `:5173`) and inspected every page via the browser QA agent. Verified live data rendering across all pages, interactive What-If risk calculator (`MEDIUM · 25`), secret masking (`"Set"` in UI and API), Simulation Only banner, zero console errors, and zero unexpected failed network requests (only expected unauthenticated `GET /api/auth/me` `401` on `/login`).
    - **Defect #3 caught during security/edge-case audit:** CORS origin rejections previously raised a plain `Error` (resulting in `500`), `getProjectDetail` capped `stats.totalDeployments`/`stats.openIncidents` at the 20-item preview limit, `updateUserRole`/`updateUserStatus` allowed demoting the sole remaining Admin, and malformed query `actorId`/`assignedToId` values could trigger `CastError`. All four were fixed cleanly (`403 CORS_DENIED`, `countDocuments()`, `409 LAST_ADMIN_PROTECTED`, and ObjectId regex guards).
    - **Defect #4 caught by expanded frontend tests:** Recharts `<ResponsiveContainer>` threw `ReferenceError: ResizeObserver is not defined` inside `jsdom`. Added a minimal `ResizeObserver` stub in `client/src/tests/setup.js`.
-8. **Phase 15 — Documentation & Git:** Completed `README.md`, `API_DOCUMENTATION.md`, `DEVELOPMENT_LOG.md`, `OVERNIGHT_REPORT.md`, and `.env.example` files.
+8. **Phase 15 — Documentation, Screenshots & Git:** Completed `README.md` (including `Code0 Development Activities` and 11 live Atlas desktop screenshots under `docs/screenshots/`), `API_DOCUMENTATION.md`, `DEVELOPMENT_LOG.md`, `OVERNIGHT_REPORT.md`, and `.env.example` files. Published cleanly to `https://github.com/Koushikk96/RELEASEGUARD` (`main`).
 
 ---
 
 ## Verified Test & Build Results
 
-- **Backend tests (`npm --prefix server test`):** Exit code `0` — **3/3 test files passed, 15/15 tests passed** (4.64s).
+- **Backend tests (`npm run test:server`, isolated `mongodb-memory-server`):** Exit code `0` — **3/3 test files passed, 15/15 tests passed** (rerun 2026-12-19: `5.24s`; earlier post-fix baseline: `4.64s`).
   - `src/tests/riskEngine.test.js`: 6 passed
   - `src/tests/environmentCompare.test.js`: 1 passed
   - `src/tests/api.integration.test.js`: 8 passed
-- **Frontend tests (`npm --prefix client test`):** Exit code `0` — **1/1 test file passed, 10/10 tests passed** (2.34s).
+- **Frontend tests (`npm run test:client`, `jsdom`):** Exit code `0` — **1/1 test file passed, 10/10 tests passed** (rerun 2026-12-19: `2.97s`; earlier post-fix baseline: `2.34s`).
   - `src/tests/components.test.jsx`: 10 passed
-- **Frontend production build (`npm --prefix client run build`):** Exit code `0` — built `client/dist/` in 4.04s (split chunks: `icons`, `vendor`, `index`, `charts`).
+- **Frontend production build (`npm run build`):** Exit code `0` — built `client/dist/` (rerun 2026-12-19: `4.62s`, 2,093 modules; earlier post-fix baseline: `4.04s`; split chunks: `icons`, `vendor`, `index`, `charts`).
 - **Backend smoke test (`node src/devMemory.js`):** Passed (`GET /api/health` returned `200`, `database: connected`; login, dashboard metrics, risk portfolio, and secret-free environment comparison all verified).
 - **Production fail-fast & CORS checks:** Confirmed `NODE_ENV=production` refuses startup without `JWT_SECRET` (exit code `1`), disallowed origins return `403 CORS_DENIED`, Helmet headers (`nosniff`, `SAMEORIGIN`) are set, malformed JSON returns `400 INVALID_JSON`, and unknown routes return `404 NOT_FOUND`.
 - **Live MongoDB Atlas verification (2026-12-19, separate from memory-backed tests):**
