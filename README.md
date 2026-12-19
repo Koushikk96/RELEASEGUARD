@@ -213,9 +213,11 @@ Visual screenshots can be added under `docs/screenshots/` after launching the ap
 
 ---
 
-## Known Limitations
+## Known Limitations & Verification Notes
 
-- **Live MongoDB Atlas verification:** `mongod` / `mongosh` are not installed on the development machine, and no external MongoDB Atlas URI was provided. All backend integration tests and smoke checks were verified against `mongodb-memory-server` through the real Mongoose models and queries; Atlas connectivity should be verified once `MONGODB_URI` is configured.
+- **Database verification split:** Automated Vitest unit & integration tests (`npm test`) run cleanly against `mongodb-memory-server` for isolation. **Live MongoDB Atlas (`releaseguard` on `Cluster0`) was separately verified end-to-end** on 2026-12-19 across all 3 shards (`TLSv1.3`), double-seed idempotency, unique indexes, auth/RBAC/tenant isolation, CRUD, risk engine, secret masking, rollback simulation, audit redaction, and backend restart persistence (see `OVERNIGHT_REPORT.md`).
+- **Demo accounts:** Seeding creates `admin@releaseguard.local`, `developer@releaseguard.local`, and `viewer@releaseguard.local`. When `SEED_*_PASSWORD` variables are not set, `npm run seed` generates random one-time passwords printed only once to the terminal (never stored in Git or docs). To set your own demo passwords locally, configure `SEED_ADMIN_PASSWORD`, `SEED_DEV_PASSWORD`, and `SEED_VIEWER_PASSWORD` in `server/.env` and run `npm --prefix server run seed -- --reset`.
+- **Network / CGNAT note for Atlas:** If your ISP or campus network uses Carrier-Grade NAT with rotating public IPv4 addresses, allowlisting a single `/32` IP in Atlas may fail with `TLSV1_ALERT_INTERNAL_ERROR`; allowlist the narrowest matching CIDR subnet (e.g., `/24`) and disable VPN tunnels that drop port `27017` payload traffic.
 - **Rollback simulation only:** By design, RELEASEGUARD never connects to or mutates real cloud infrastructure, Kubernetes clusters, or DNS routes.
 - **Secret fingerprinting:** Secrets are hashed with HMAC-SHA256 for safe drift comparison and cannot be retrieved in plaintext. Rotating `SECRET_HASH_KEY` requires re-entering secret values so fingerprints stay comparable.
 - **Node/npm notice:** `npm install` reports a deprecation notice from `recharts@2.15.x` recommending Recharts v3 (kept on v2.15 for React 18 compatibility).

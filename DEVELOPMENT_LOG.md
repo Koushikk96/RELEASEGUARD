@@ -51,8 +51,13 @@ This log records the actual implementation phases, key engineering decisions, AI
   - `src/tests/components.test.jsx`: 10 passed
 - **Frontend production build (`npm --prefix client run build`):** Exit code `0` — built `client/dist/` in 4.04s (split chunks: `icons`, `vendor`, `index`, `charts`).
 - **Backend smoke test (`node src/devMemory.js`):** Passed (`GET /api/health` returned `200`, `database: connected`; login, dashboard metrics, risk portfolio, and secret-free environment comparison all verified).
-- **Production fail-fast & CORS checks:** Confirmed `NODE_ENV=production` refuses startup without `JWT_SECRET` (exit code `1`), disallowed origins return `403 CORS_DENIED`, and `seedDemoData()` is idempotent.
-- **Live MongoDB Atlas test:** **Not performed** (no Atlas URI supplied in environment).
+- **Production fail-fast & CORS checks:** Confirmed `NODE_ENV=production` refuses startup without `JWT_SECRET` (exit code `1`), disallowed origins return `403 CORS_DENIED`, Helmet headers (`nosniff`, `SAMEORIGIN`) are set, malformed JSON returns `400 INVALID_JSON`, and unknown routes return `404 NOT_FOUND`.
+- **Live MongoDB Atlas verification (2026-12-19, separate from memory-backed tests):**
+  - Diagnosed and resolved two environment issues: stripped a duplicated `MONGODB_URI=` prefix in local `server/.env`, and identified that Proton VPN (`ProTUN`) silently dropped port `27017` payloads while the ISP's CGNAT rotated outbound IPs across `103.103.208.0/24` (causing Atlas `TLSV1_ALERT_INTERNAL_ERROR` on a single `/32`).
+  - After disconnecting VPN and allowlisting `103.103.208.0/24`, all 3 `Cluster0` shards passed `TLSv1.3` and Mongoose connected cleanly to database `releaseguard` (`READY_STATE: 1`).
+  - **Seed idempotency:** Run #1 seeded `User: 3, Project: 4, Deployment: 11, EnvironmentConfig: 23, Incident: 5, RollbackSimulation: 1, AuditLog: 4`; Run #2 skipped cleanly with identical counts.
+  - **Live API & persistence:** **37/37 checks passed** (duplicate email index `11000`, bcrypt hashing, RBAC, tenant isolation, risk scoring `75 → 100 → 75`, secret masking, rollback simulation, audit redaction, hard backend restart persistence of user/project/deployment, and surgical cleanup back to exact demo seed counts).
+- **Live browser QA:** Verified all 10 interactive workflows across `1440×900`, `1280×720`, `768×1024`, and `390×844` (`0` console errors); caught and fixed `RollbacksPage.jsx` stale-`deploymentId` `404` race condition and `ProjectsPage.jsx` `1280×720` Admin table overflow (`958px / 958px`).
 
 ---
 

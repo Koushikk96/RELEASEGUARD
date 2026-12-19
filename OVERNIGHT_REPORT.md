@@ -230,10 +230,54 @@ Executed against the live stack started via `npm run dev:server:memory` (MongoDB
 - **Frontend production build (`npm run build`):** Exit `0` — `client/dist/` built in **`4.48s`** (`index.html` 1.22 kB, `index-A3iSPS1j.css` 41.93 kB, `icons-BFbI99tR.js` 21.49 kB, `vendor-I8YazcvZ.js` 165.78 kB, `index-tbmGZej5.js` 228.26 kB, `charts-CTqakUIt.js` 435.16 kB).
 
 ### MongoDB Status
-- **Memory-backed development DB (`mongodb-memory-server`, MongoDB 7.0.24):** Verified live.
-- **MongoDB Atlas:** No `.env`, `server/.env`, `client/.env`, or `MONGODB_URI` exists in this environment, so **live Atlas connectivity was NOT tested**.
+- **Memory-backed tests (`mongodb-memory-server`):** Used exclusively for isolated Vitest unit/integration suites (`npm run test:server`).
+- **Live MongoDB Atlas (`releaseguard` on `Cluster0`):** Verified end-to-end on 2026-12-19 — see Section 13 below.
 
-### Remaining Manual Actions
-1. Configure your Git identity, commit the staged changes, authenticate `gh`, and push to GitHub (commands in Section 10).
-2. Configure `server/.env` with your MongoDB Atlas `MONGODB_URI` (see `README.md`), run `npm run seed`, and verify live Atlas persistence.
-3. Optionally capture screenshots under `docs/screenshots/` for `README.md`.
+---
+
+## 13. Final Live MongoDB Atlas & Production Verification (2026-12-19)
+
+*Note: All credentials, connection strings, JWT secrets, HMAC keys, and generated demo passwords were strictly redacted and never printed or committed.*
+
+### Connectivity Diagnostics & Resolution
+- Initial blockers resolved before verification:
+  1. Stripped duplicated `MONGODB_URI=` prefix in local `server/.env` (preserving `JWT_SECRET` and `SECRET_HASH_KEY`).
+  2. Identified `ProTUN` (Proton VPN) silently dropping port `27017` payloads after TCP handshake; disconnecting VPN cleared the timeout.
+  3. Identified ISP CGNAT rotating outbound IPv4s across `103.103.208.0/24` (causing `TLSV1_ALERT_INTERNAL_ERROR` against single `/32` rules); allowlisting `103.103.208.0/24` in Atlas Network Access resolved it immediately.
+- **All 3 `Cluster0` shards (`ac-66dzrut-shard-00-00..02.my85z4z.mongodb.net:27017`):** **PASS — `TLSv1.3`**.
+- **Mongoose connection (`server/.env`):** **PASS — `READY_STATE: 1`, database: `releaseguard`**.
+
+### Seed Idempotency & Indexes (Real Atlas)
+- **Seed run #1 (`npm run seed`):** Exit `0` — `{"User": 3, "Project": 4, "Deployment": 11, "EnvironmentConfig": 23, "Incident": 5, "RollbackSimulation": 1, "AuditLog": 4}`.
+- **Seed run #2 (`npm run seed`):** Exit `0` — `"Seed skipped: Database already contains user records."` — **identical counts (PASS)**.
+- **Unique indexes verified:** `User.email_1` (duplicate insert rejected with Mongo code `11000`) and `EnvironmentConfig.project_1_environment_1_key_1`.
+
+### Live Atlas Functional, Security & Restart Persistence Suite (`37/37 PASS`)
+- Health check (`database: connected`), Helmet header (`x-content-type-options: nosniff`), unauthenticated `401` rejections.
+- Registration (`Developer` & `Viewer`, `passwordHash` omitted), duplicate email `409`, invalid password login `401`, bcrypt hash verified in Atlas, logout `200`.
+- RBAC & tenant isolation: Developer `GET /users` → `403`, non-member Viewer `GET` Dev project → `403`, member Viewer `GET` → `200` and `PATCH` → `403`.
+- Environments & secret masking: raw secrets and `secretFingerprint` absent from `PUT`, `compare`, and `audit-logs`; missing required key (`QA_SECRET`) and drift (`QA_FLAG`) detected.
+- Deployment lifecycle: `Pending` start, invalid skip `Pending → Production` → `409`, valid transitions `Pending → Building → Testing → Staging → Production`.
+- Risk scoring: `75 CRITICAL` (`25 + 20 + 15 + 15`) → `100` with unresolved `Critical` incident → `75` after resolving incident (`resolvedAt` set).
+- Rollback simulation: persisted with `isSimulation: true`, target `v1.0.0`.
+- Dashboard metrics & audit logs: exact Atlas-derived counts, zero secret leaks.
+- **Hard backend restart persistence:** Terminated `node index.js`, restarted fresh process connected to Atlas, logged in as temporary test user, confirmed project (`description: "Updated on Atlas"`) and deployment (`v1.1.0`) persisted.
+- **Targeted cleanup:** Deleted only temporary test records; final Atlas counts matched baseline seed exactly (`{"User": 3, "Project": 4, "Deployment": 11, "EnvironmentConfig": 23, "Incident": 5, "RollbackSimulation": 1, "AuditLog": 4}`).
+
+### Production-Mode Security & Error-Handling Checks (Real Atlas)
+- `NODE_ENV=production` fail-fast without `JWT_SECRET`: **PASS** (exited `1` with explicit error).
+- `NODE_ENV=production` live server check on `:5062`: `healthStatus: 200`, `x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`, allowed `Origin` echoed in `access-control-allow-origin`, disallowed `Origin` → `403 CORS_DENIED`, malformed JSON → `400 INVALID_JSON`, unknown route → `404 NOT_FOUND`.
+
+### Separate Automated Test Suites & Build (Memory-Backed / jsdom)
+- **Backend tests (`npm run test:server`):** **PASS** — **3/3 files, 15/15 tests passed** (`6.91s`; includes `api.integration.test.js`: 8, `riskEngine.test.js`: 6, `environmentCompare.test.js`: 1).
+- **Frontend tests (`npm run test:client`):** **PASS** — **1/1 file, 10/10 tests passed** (`5.84s`).
+- **Frontend production build (`npm run build`):** **PASS** — `client/dist/` built in **`4.70s`** (2,093 modules transformed).
+
+### Demo Accounts Status
+- Accounts `admin@releaseguard.local`, `developer@releaseguard.local`, and `viewer@releaseguard.local` exist in Atlas `releaseguard`.
+- Because `SEED_*_PASSWORD` variables were not set in `server/.env`, `seed.js` generated random one-time passwords that were intentionally redacted from logs/reports. Configure `SEED_ADMIN_PASSWORD`, `SEED_DEV_PASSWORD`, and `SEED_VIEWER_PASSWORD` in `server/.env` and run `npm --prefix server run seed -- --reset` to assign known local demo passwords, or register a new account via `/register`.
+
+### Remaining Notes
+- `server/.env` remains strictly local and Git-ignored (`.gitignore:10:server/.env`).
+- Screenshots under `docs/screenshots/` are optional and not yet added.
+- Recharts `2.15.x` emits a benign npm deprecation notice recommending v3 (retained for React 18 compatibility).
